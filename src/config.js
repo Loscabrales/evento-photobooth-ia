@@ -8,7 +8,6 @@ export const CONFIG = {
   eventName: env.VITE_EVENT_NAME || 'Nosso Evento',
   apiKey: env.VITE_OPENROUTER_API_KEY || '',
   model: env.VITE_IMAGE_MODEL || 'google/gemini-3.1-flash-lite-image',
-  variations: 3,
   emailjs: {
     serviceId: env.VITE_EMAILJS_SERVICE_ID || '',
     templateId: env.VITE_EMAILJS_TEMPLATE_ID || '',

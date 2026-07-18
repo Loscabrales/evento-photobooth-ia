@@ -17,33 +17,17 @@ import {
   uploadPhoto,
   dataUrlToFile,
 } from './api.js';
+import {captureFrame, composeFinalImage, loadOverlay} from './image.js';
 import {useSpatialNav} from './useSpatialNav.js';
 
-const MAX_PHOTO_SIZE = 1024;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function resizeToDataUrl(source, width, height, mirror) {
-  const scale = Math.min(1, MAX_PHOTO_SIZE / Math.max(width, height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
-  const ctx = canvas.getContext('2d');
-  if (mirror) {
-    ctx.translate(canvas.width, 0);
-    ctx.scale(-1, 1);
-  }
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.85);
-}
 
 export default function App() {
   const [step, setStep] = useState('start');
   const [photo, setPhoto] = useState(null);
   const [scenarioId, setScenarioId] = useState(SCENARIOS[0].id);
-  const [results, setResults] = useState([]);
-  const [chosenIndex, setChosenIndex] = useState(0);
+  const [finalImage, setFinalImage] = useState(null);
   const [genError, setGenError] = useState('');
-  const [genProgress, setGenProgress] = useState(0);
 
   const [cameraError, setCameraError] = useState('');
   const [cameraRetry, setCameraRetry] = useState(0);
@@ -56,9 +40,17 @@ export default function App() {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const countdownIdRef = useRef(0);
-  const trackRef = useRef(null);
+  const attemptRef = useRef(0); // varia o enquadramento a cada "Gerar de novo"
+  const overlayRef = useRef(null);
 
   useSpatialNav();
+
+  // Moldura do evento (public/overlay.png). Se o arquivo não existir, segue sem.
+  useEffect(() => {
+    loadOverlay(`${import.meta.env.BASE_URL}overlay.png`).then((img) => {
+      overlayRef.current = img;
+    });
+  }, []);
 
   // Câmera ligada apenas na etapa de captura
   useEffect(() => {
@@ -105,9 +97,9 @@ export default function App() {
 
   const restart = useCallback(() => {
     countdownIdRef.current += 1; // cancela qualquer contagem em andamento
+    attemptRef.current = 0;
     setPhoto(null);
-    setResults([]);
-    setChosenIndex(0);
+    setFinalImage(null);
     setGenError('');
     setEmail('');
     setEmailStatus(null);
@@ -147,7 +139,7 @@ export default function App() {
     if (!video) return;
     const capture = () => {
       navigator.vibrate?.(60);
-      setPhoto(resizeToDataUrl(video, video.videoWidth, video.videoHeight, true));
+      setPhoto(captureFrame(video));
     };
     if (video.videoWidth) {
       capture();
@@ -182,7 +174,7 @@ export default function App() {
     };
   }, [step, photo, countdown, cameraError]);
 
-  async function generateAll() {
+  async function generateOne() {
     if (!CONFIG.apiKey) {
       setGenError(
         'A chave da API não foi configurada neste build. Defina VITE_OPENROUTER_API_KEY e publique novamente.',
@@ -193,51 +185,21 @@ export default function App() {
     const scenario = SCENARIOS.find((s) => s.id === scenarioId) ?? SCENARIOS[0];
     setStep('generating');
     setGenError('');
-    setResults([]);
-    setGenProgress(0);
+    setEmailStatus(null);
 
-    const total = Math.max(1, Math.min(3, CONFIG.variations));
-    const tasks = Array.from({length: total}, (_, i) =>
-      generateImage({
+    try {
+      const generatedUrl = await generateImage({
         apiKey: CONFIG.apiKey,
         model: CONFIG.model,
         photoDataUrl: photo,
         scenarioPrompt: scenario.prompt,
-        variantIndex: i,
-      }).finally(() => setGenProgress((p) => p + 1)),
-    );
-
-    const settled = await Promise.allSettled(tasks);
-    const images = settled.filter((r) => r.status === 'fulfilled').map((r) => r.value);
-    if (images.length === 0) {
-      const firstError = settled.find((r) => r.status === 'rejected');
-      setGenError(firstError?.reason?.message || 'A geração falhou. Tente novamente.');
-      return;
+        variantIndex: attemptRef.current++,
+      });
+      setFinalImage(await composeFinalImage(generatedUrl, overlayRef.current));
+      setStep('final');
+    } catch (err) {
+      setGenError(err?.message || 'A geração falhou. Tente novamente.');
     }
-    setResults(images);
-    setChosenIndex(0);
-    setStep('results');
-  }
-
-  // Slider de favoritas: swipe atualiza o índice; setas/bolinhas rolam até o slide
-  function onTrackScroll() {
-    const el = trackRef.current;
-    if (!el || el.clientWidth === 0) return;
-    const i = Math.round(el.scrollLeft / el.clientWidth);
-    setChosenIndex(Math.max(0, Math.min(results.length - 1, i)));
-  }
-
-  function goToSlide(i) {
-    const el = trackRef.current;
-    if (!el) return;
-    const target = Math.max(0, Math.min(results.length - 1, i));
-    const left = target * el.clientWidth;
-    if ('scrollBehavior' in document.documentElement.style) {
-      el.scrollTo({left, behavior: 'smooth'});
-    } else {
-      el.scrollLeft = left; // navegadores antigos (TVs) sem scroll suave
-    }
-    setChosenIndex(target);
   }
 
   async function handleSendEmail() {
@@ -249,7 +211,7 @@ export default function App() {
     try {
       const photoUrl = await uploadPhoto({
         imgbbKey: CONFIG.imgbbKey,
-        imageDataUrl: results[chosenIndex],
+        imageDataUrl: finalImage,
       });
       await sendPhotoByEmail({
         emailjs: CONFIG.emailjs,
@@ -267,7 +229,7 @@ export default function App() {
 
   async function handleShare() {
     try {
-      const file = await dataUrlToFile(results[chosenIndex], 'foto-do-evento.png');
+      const file = await dataUrlToFile(finalImage, 'foto-do-evento.jpg');
       if (navigator.canShare?.({files: [file]})) {
         await navigator.share({files: [file], title: CONFIG.eventName});
       } else {
@@ -280,8 +242,8 @@ export default function App() {
 
   function handleDownload() {
     const link = document.createElement('a');
-    link.href = results[chosenIndex];
-    link.download = 'foto-do-evento.png';
+    link.href = finalImage;
+    link.download = 'foto-do-evento.jpg';
     link.click();
   }
 
@@ -300,7 +262,7 @@ export default function App() {
             </Heading>
             <Text type="large" color="secondary" justify="center" as="p" textWrap="balance">
               Tire uma selfie e a inteligência artificial coloca você no cenário do evento. Depois é
-              só escolher a favorita e receber por e-mail.
+              só receber a foto por e-mail.
             </Text>
             <Button label="Começar" variant="primary" size="lg" onClick={() => setStep('capture')} />
           </VStack>
@@ -423,7 +385,12 @@ export default function App() {
                 ))}
               </HStack>
               <HStack gap={3} wrap="wrap" hAlign="center">
-                <Button label="Gerar minha foto ✨" variant="primary" size="lg" onClick={generateAll} />
+                <Button
+                  label="Gerar minha foto ✨"
+                  variant="primary"
+                  size="lg"
+                  onClick={generateOne}
+                />
                 <Button label="Voltar" variant="ghost" size="sm" onClick={() => setStep('capture')} />
               </HStack>
             </VStack>
@@ -436,7 +403,7 @@ export default function App() {
           <VStack gap={4} hAlign="center" maxWidth={560}>
             <Banner status="error" title="Ops, algo deu errado" description={genError} />
             <HStack gap={3} wrap="wrap" hAlign="center">
-              <Button label="Tentar novamente" variant="primary" size="lg" onClick={generateAll} />
+              <Button label="Tentar novamente" variant="primary" size="lg" onClick={generateOne} />
               <Button label="Recomeçar" variant="ghost" onClick={restart} />
             </HStack>
           </VStack>
@@ -449,134 +416,66 @@ export default function App() {
           <MediaTheme mode="dark">
             <VStack className="pb-stage-overlay" vAlign="center" hAlign="center" gap={4}>
               <Spinner size="lg" label="Criando sua foto mágica…" />
-              <Text color="secondary">
-                {genProgress} de {Math.max(1, Math.min(3, CONFIG.variations))} imagens prontas
-              </Text>
+              <Text color="secondary">Isso leva só alguns segundos</Text>
             </VStack>
           </MediaTheme>
         </>
       )}
 
-      {step === 'results' && (
-        <section className="pb-results">
-          <VStack paddingBlock={3} paddingInline={4} hAlign="center">
-            <Heading level={1} justify="center">
-              Escolha sua favorita
-            </Heading>
-          </VStack>
-
-          <section className="pb-carousel-wrap">
-            <ul
-              className="pb-carousel"
-              ref={trackRef}
-              onScroll={onTrackScroll}
-              aria-label="Fotos geradas"
-            >
-              {results.map((src, i) => (
-                <li key={i} className="pb-slide">
-                  <img src={src} alt={`Opção ${i + 1} de ${results.length}`} draggable={false} />
-                </li>
-              ))}
-            </ul>
-            {results.length > 1 && (
-              <>
-                <span className="pb-arrow pb-arrow-left">
-                  <Button
-                    label="Anterior"
-                    variant="secondary"
-                    isDisabled={chosenIndex === 0}
-                    onClick={() => goToSlide(chosenIndex - 1)}
-                  >
-                    ‹
-                  </Button>
-                </span>
-                <span className="pb-arrow pb-arrow-right">
-                  <Button
-                    label="Próxima"
-                    variant="secondary"
-                    isDisabled={chosenIndex === results.length - 1}
-                    onClick={() => goToSlide(chosenIndex + 1)}
-                  >
-                    ›
-                  </Button>
-                </span>
-              </>
-            )}
-          </section>
-
-          <VStack gap={3} hAlign="center" paddingInline={4} paddingBlock={4}>
-            {results.length > 1 && (
-              <HStack gap={2} hAlign="center" aria-label="Escolher opção">
-                {results.map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    className={`pb-dot${chosenIndex === i ? ' pb-dot-active' : ''}`}
-                    aria-label={`Opção ${i + 1}`}
-                    aria-pressed={chosenIndex === i}
-                    onClick={() => goToSlide(i)}
-                  />
-                ))}
-              </HStack>
-            )}
-            <HStack gap={3} wrap="wrap" hAlign="center">
-              <Button
-                label="Usar esta foto"
-                variant="primary"
-                size="lg"
-                onClick={() => setStep('send')}
-              />
-              <Button label="Gerar de novo" variant="ghost" size="sm" onClick={generateAll} />
-              <Button label="Recomeçar" variant="ghost" size="sm" onClick={restart} />
-            </HStack>
-          </VStack>
-        </section>
-      )}
-
-      {step === 'send' && (
-        <section className="pb-send">
-          <section className="pb-send-photo">
-            <img src={results[chosenIndex]} alt="Sua foto escolhida" draggable={false} />
-          </section>
-          <VStack gap={3} hAlign="center" paddingInline={5} paddingBlock={4}>
-            <Heading level={2} justify="center">
-              Ficou incrível! 🎉
-            </Heading>
-            {emailReady ? (
-              <VStack gap={3} width="100%" maxWidth={480}>
-                <TextInput
-                  type="email"
-                  label="Seu e-mail"
-                  placeholder="voce@exemplo.com"
-                  value={email}
-                  onChange={(value) => {
-                    setEmail(value);
-                    setEmailStatus(null);
-                  }}
-                  status={emailStatus ?? undefined}
-                  size="lg"
+      {step === 'final' && finalImage && (
+        <>
+          <img className="pb-stage pb-stage-blur" src={finalImage} alt="" aria-hidden />
+          <MediaTheme mode="dark">
+            <section className="pb-final">
+              <section className="pb-final-photo">
+                <img
+                  className="pb-final-reveal"
+                  src={finalImage}
+                  alt="Sua foto mágica final"
+                  draggable={false}
                 />
-                <Button
-                  label={isSending ? 'Enviando…' : 'Receber por e-mail'}
-                  variant="primary"
-                  size="lg"
-                  isDisabled={isSending}
-                  clickAction={handleSendEmail}
-                />
+              </section>
+              <VStack gap={3} hAlign="center" paddingInline={5} paddingBlock={4}>
+                <Heading level={2} justify="center">
+                  Ficou incrível! 🎉
+                </Heading>
+                {emailReady ? (
+                  <VStack gap={2} width="100%" maxWidth={480}>
+                    <TextInput
+                      type="email"
+                      label="Seu e-mail"
+                      placeholder="voce@exemplo.com"
+                      value={email}
+                      onChange={(value) => {
+                        setEmail(value);
+                        setEmailStatus(null);
+                      }}
+                      status={emailStatus ?? undefined}
+                      size="lg"
+                    />
+                    <Button
+                      label={isSending ? 'Enviando…' : 'Receber por e-mail'}
+                      variant="primary"
+                      size="lg"
+                      isDisabled={isSending}
+                      clickAction={handleSendEmail}
+                    />
+                  </VStack>
+                ) : (
+                  <Text type="supporting" justify="center">
+                    Use os botões abaixo para guardar sua foto.
+                  </Text>
+                )}
+                <HStack gap={3} wrap="wrap" hAlign="center">
+                  <Button label="Compartilhar" variant="secondary" onClick={handleShare} />
+                  <Button label="Baixar" variant="secondary" onClick={handleDownload} />
+                  <Button label="Gerar de novo" variant="ghost" size="sm" onClick={generateOne} />
+                  <Button label="Recomeçar" variant="ghost" size="sm" onClick={restart} />
+                </HStack>
               </VStack>
-            ) : (
-              <Text type="supporting" justify="center">
-                Use os botões abaixo para guardar sua foto.
-              </Text>
-            )}
-            <HStack gap={3} wrap="wrap" hAlign="center">
-              <Button label="Compartilhar" variant="secondary" onClick={handleShare} />
-              <Button label="Baixar" variant="secondary" onClick={handleDownload} />
-              <Button label="Voltar" variant="ghost" size="sm" onClick={() => setStep('results')} />
-              <Button label="Recomeçar" variant="ghost" size="sm" onClick={restart} />
-            </HStack>
-          </VStack>
-        </section>
+            </section>
+          </MediaTheme>
+        </>
       )}
 
       {step === 'sent' && (

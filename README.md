@@ -4,10 +4,19 @@ Experiência de photobooth com IA para eventos, rodando 100% no navegador em mod
 (tela cheia, sem rolagem — pensada para totem/tablet):
 
 1. O convidado toca em **Começar** e a câmera preenche a tela toda;
-2. Toca em qualquer lugar → contagem de 3s → retrato;
+2. Toca em qualquer lugar → contagem de 3s → retrato (sempre cortado em 3:4);
 3. Escolhe um cenário temático e a IA (`google/gemini-3.1-flash-lite-image` via
-   [OpenRouter](https://openrouter.ai)) gera até 3 versões mantendo o rosto;
-4. Escolhe a favorita num slider e recebe por e-mail (ou compartilha/baixa).
+   [OpenRouter](https://openrouter.ai)) gera **uma** versão mantendo o rosto
+   ("Gerar de novo" varia o enquadramento a cada tentativa);
+4. A foto final sai em 3:4 (1080×1440) com a **moldura do evento** aplicada, e o
+   convidado recebe por e-mail (ou compartilha/baixa).
+
+## Moldura do evento (overlay)
+
+Coloque um PNG **transparente de 1080×1440 (3:4)** em [public/overlay.png](public/overlay.png):
+ele é composto sobre toda foto gerada (tela, download, compartilhamento e e-mail).
+O arquivo atual é um placeholder — troque pela arte do evento. Sem o arquivo, o app
+funciona normalmente, apenas sem moldura.
 
 Funciona de celular a TV (navegação por setas/D-pad suportada). UI construída com o
 [Astryx](https://github.com/facebook/astryx), o design system open-source da Meta.

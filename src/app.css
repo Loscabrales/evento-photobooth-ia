@@ -137,88 +137,8 @@ video,
   left: max(var(--spacing-3), env(safe-area-inset-left));
 }
 
-/* ---------- Resultados: slider de tela cheia ---------- */
-.pb-results {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-
-.pb-carousel-wrap {
-  position: relative;
-  min-height: 0;
-}
-
-.pb-carousel {
-  height: 100%;
-  display: flex;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.pb-carousel::-webkit-scrollbar {
-  display: none;
-}
-
-.pb-slide {
-  flex: 0 0 100%;
-  min-width: 0;
-  scroll-snap-align: center;
-  scroll-snap-stop: always;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-2) var(--spacing-5);
-}
-
-.pb-slide img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  border-radius: var(--radius-container);
-  box-shadow: var(--shadow-high);
-  user-select: none;
-}
-
-.pb-arrow {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-.pb-arrow-left {
-  left: var(--spacing-3);
-}
-
-.pb-arrow-right {
-  right: var(--spacing-3);
-}
-
-/* Bolinhas indicadoras do slider */
-.pb-dot {
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  background: var(--color-border-primary);
-  transition: transform 0.2s ease, background-color 0.2s ease;
-}
-
-.pb-dot-active {
-  background: var(--color-content-primary);
-  transform: scale(1.35);
-}
-
-/* ---------- Envio: foto sempre 100% visível + formulário ---------- */
-.pb-send {
+/* ---------- Tela final: foto 3:4 com moldura, sempre 100% visível ---------- */
+.pb-final {
   position: absolute;
   inset: 0;
   display: grid;
@@ -226,7 +146,7 @@ video,
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-.pb-send-photo {
+.pb-final-photo {
   min-height: 0;
   display: flex;
   align-items: center;
@@ -234,11 +154,27 @@ video,
   padding: var(--spacing-4) var(--spacing-5) 0;
 }
 
-.pb-send-photo img {
+.pb-final-photo img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
   border-radius: var(--radius-container);
   box-shadow: var(--shadow-high);
   user-select: none;
+}
+
+/* A foto final "revela" com um leve zoom + fade */
+.pb-final-reveal {
+  animation: pb-reveal 0.6s ease-out;
+}
+
+@keyframes pb-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }

@@ -24,7 +24,8 @@ function buildPrompt(scenarioPrompt, variantIndex) {
     'match perspective, lens characteristics, film grain and white balance between subject and background;',
     'blend hair and body edges naturally into the environment.',
     'Change the original clothing and background as needed so everything belongs to the new scene.',
-    'OUTPUT: exactly one photorealistic, high-resolution image. No text, watermark, borders or split frames.',
+    'OUTPUT: exactly one photorealistic, high-resolution image in PORTRAIT orientation with a 3:4 aspect ratio (vertical).',
+    'No text, watermark, borders or split frames.',
   ].join(' ');
 }
 
