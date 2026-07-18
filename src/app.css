@@ -137,29 +137,15 @@ video,
   left: max(var(--spacing-3), env(safe-area-inset-left));
 }
 
-/* ---------- Tela final: foto 3:4 com moldura, sempre 100% visível ---------- */
-.pb-final {
+/* ---------- Tela final: foto em destaque máximo, sempre 100% visível ---------- */
+/* A foto nítida fica em "contain" (a moldura nunca é cortada) sobre a própria
+   foto desfocada preenchendo o fundo — mesmo padrão visual das outras etapas. */
+.pb-stage-contain {
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-.pb-final-photo {
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-4) var(--spacing-5) 0;
-}
-
-.pb-final-photo img {
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  border-radius: var(--radius-container);
-  box-shadow: var(--shadow-high);
   user-select: none;
 }
 
@@ -176,5 +162,23 @@ video,
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+/* Overlay do e-mail: mesmo conceito de escurecimento da tela de estilos
+   (foto desfocada e escurecida atrás do conteúdo centralizado) */
+.pb-email-scrim {
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(18px) brightness(0.75);
+  -webkit-backdrop-filter: blur(18px) brightness(0.75);
+  animation: pb-fade-in 0.25s ease-out;
+}
+
+@keyframes pb-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }

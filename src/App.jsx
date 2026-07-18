@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
 import {VStack, HStack} from '@astryxdesign/core/Stack';
 import {Button} from '@astryxdesign/core/Button';
 import {Text} from '@astryxdesign/core/Text';
@@ -35,6 +36,7 @@ export default function App() {
 
   const [email, setEmail] = useState('');
   const [emailStatus, setEmailStatus] = useState(null);
+  const [emailOpen, setEmailOpen] = useState(false);
   const [isSending, setIsSending] = useState(false);
 
   const videoRef = useRef(null);
@@ -104,6 +106,7 @@ export default function App() {
     setGenError('');
     setEmail('');
     setEmailStatus(null);
+    setEmailOpen(false);
     setIsSending(false);
     setCountdown(null);
     setStep('start');
@@ -201,6 +204,16 @@ export default function App() {
     } catch (err) {
       setGenError(err?.message || 'A geração falhou. Tente novamente.');
     }
+  }
+
+  // flushSync renderiza o campo ainda dentro do gesto de toque: o focus()
+  // logo em seguida abre o teclado no tablet/celular.
+  function openEmailDialog() {
+    flushSync(() => {
+      setEmailOpen(true);
+      setEmailStatus(null);
+    });
+    document.querySelector('.pb-email-form input')?.focus();
   }
 
   async function handleSendEmail() {
@@ -426,55 +439,87 @@ export default function App() {
       {step === 'final' && finalImage && (
         <>
           <img className="pb-stage pb-stage-blur" src={finalImage} alt="" aria-hidden />
+          <img
+            className="pb-stage-contain pb-final-reveal"
+            src={finalImage}
+            alt="Sua foto mágica final"
+            draggable={false}
+          />
           <MediaTheme mode="dark">
-            <section className="pb-final">
-              <section className="pb-final-photo">
-                <img
-                  className="pb-final-reveal"
-                  src={finalImage}
-                  alt="Sua foto mágica final"
-                  draggable={false}
-                />
-              </section>
-              <VStack gap={3} hAlign="center" paddingInline={5} paddingBlock={4}>
-                <Heading level={2} justify="center">
-                  Ficou incrível! 🎉
-                </Heading>
-                {emailReady ? (
-                  <VStack gap={2} width="100%" maxWidth={480}>
-                    <TextInput
-                      type="email"
-                      label="Seu e-mail"
-                      placeholder="voce@exemplo.com"
-                      value={email}
-                      onChange={(value) => {
-                        setEmail(value);
-                        setEmailStatus(null);
-                      }}
-                      status={emailStatus ?? undefined}
-                      size="lg"
-                    />
+            {!emailOpen && (
+              <>
+                <VStack
+                  className="pb-stage-overlay pb-scrim-bottom"
+                  vAlign="end"
+                  hAlign="center"
+                  gap={4}
+                  paddingInline={6}
+                  paddingBlock={8}
+                >
+                  <Heading level={1} justify="center">
+                    Ficou incrível! 🎉
+                  </Heading>
+                  {emailReady ? (
                     <Button
-                      label={isSending ? 'Enviando…' : 'Receber por e-mail'}
+                      label="Receber por e-mail"
                       variant="primary"
                       size="lg"
-                      isDisabled={isSending}
-                      clickAction={handleSendEmail}
+                      onClick={openEmailDialog}
                     />
-                  </VStack>
-                ) : (
-                  <Text type="supporting" justify="center">
-                    Use os botões abaixo para guardar sua foto.
-                  </Text>
-                )}
-                <HStack gap={3} wrap="wrap" hAlign="center">
-                  <Button label="Compartilhar" variant="secondary" onClick={handleShare} />
-                  <Button label="Baixar" variant="secondary" onClick={handleDownload} />
+                  ) : (
+                    <HStack gap={3} wrap="wrap" hAlign="center">
+                      <Button label="Compartilhar" variant="primary" size="lg" onClick={handleShare} />
+                      <Button label="Baixar" variant="secondary" size="lg" onClick={handleDownload} />
+                    </HStack>
+                  )}
+                </VStack>
+                <HStack className="pb-corner" gap={2}>
                   <Button label="Gerar de novo" variant="ghost" size="sm" onClick={generateOne} />
                   <Button label="Recomeçar" variant="ghost" size="sm" onClick={restart} />
                 </HStack>
+              </>
+            )}
+            {emailOpen && (
+              <VStack
+                className="pb-stage-overlay pb-email-scrim"
+                vAlign="center"
+                hAlign="center"
+                gap={4}
+                paddingInline={6}
+              >
+                <Heading level={2} justify="center">
+                  Insira seu e-mail
+                </Heading>
+                <VStack className="pb-email-form" gap={3} width="100%" maxWidth={480}>
+                  <TextInput
+                    type="email"
+                    label="Seu e-mail"
+                    placeholder="voce@exemplo.com"
+                    value={email}
+                    onChange={(value) => {
+                      setEmail(value);
+                      setEmailStatus(null);
+                    }}
+                    status={emailStatus ?? undefined}
+                    size="lg"
+                  />
+                  <Button
+                    label={isSending ? 'Enviando…' : 'Receber imagem agora'}
+                    variant="primary"
+                    size="lg"
+                    isDisabled={isSending}
+                    clickAction={handleSendEmail}
+                  />
+                  <Button
+                    label="Voltar"
+                    variant="ghost"
+                    size="sm"
+                    isDisabled={isSending}
+                    onClick={() => setEmailOpen(false)}
+                  />
+                </VStack>
               </VStack>
-            </section>
+            )}
           </MediaTheme>
         </>
       )}
