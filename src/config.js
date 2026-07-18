@@ -1,60 +1,45 @@
-const STORAGE_KEY = 'photobooth-config-v1';
+// Credenciais internas do app: entram no build via variáveis de ambiente VITE_*.
+// - Desenvolvimento local: crie um arquivo .env.local (nunca versionado — veja .env.example).
+// - Produção (GitHub Pages): cadastre as mesmas variáveis como Secrets do repositório;
+//   o workflow de deploy injeta os valores no build.
+const env = import.meta.env;
 
-export const DEFAULT_CONFIG = {
-  eventName: 'Nosso Evento',
-  // Cole a chave nas Configurações (⚙) do app publicado. Nunca commitar chaves no repositório.
-  apiKey: '',
-  model: 'google/gemini-3.1-flash-lite-image',
+export const CONFIG = {
+  eventName: env.VITE_EVENT_NAME || 'Nosso Evento',
+  apiKey: env.VITE_OPENROUTER_API_KEY || '',
+  model: env.VITE_IMAGE_MODEL || 'google/gemini-3.1-flash-lite-image',
   variations: 3,
   emailjs: {
-    serviceId: '',
-    templateId: '',
-    publicKey: '',
+    serviceId: env.VITE_EMAILJS_SERVICE_ID || '',
+    templateId: env.VITE_EMAILJS_TEMPLATE_ID || '',
+    publicKey: env.VITE_EMAILJS_PUBLIC_KEY || '',
   },
 };
 
+// Prompts em inglês: os modelos de imagem seguem instruções em inglês com mais fidelidade.
 export const SCENARIOS = [
   {
     id: 'neon',
     name: '🎉 Balada Neon',
     prompt:
-      'em uma festa noturna vibrante com luzes neon coloridas, confetes caindo e multidão desfocada ao fundo, estilo fotografia profissional de evento',
+      'at a vibrant night party, surrounded by colorful neon lights, confetti falling and an out-of-focus dancing crowd behind them, professional event photography',
   },
   {
     id: 'astronauta',
     name: '🚀 Astronauta',
     prompt:
-      'vestindo um traje espacial completo de astronauta, flutuando no espaço com a Terra brilhando ao fundo, fotorrealista',
+      'wearing a detailed astronaut spacesuit with the helmet visor open so the face stays clearly visible, floating in outer space with planet Earth glowing in the background',
   },
   {
     id: 'heroi',
     name: '🦸 Super-herói',
     prompt:
-      'como um super-herói de uniforme e capa, em pose épica no topo de um prédio ao pôr do sol, estilo pôster de cinema',
+      'dressed as a superhero with a tailored suit and flowing cape, in an epic pose on a skyscraper rooftop at sunset, cinematic movie-poster lighting',
   },
   {
     id: 'praia',
     name: '🏖️ Praia Tropical',
     prompt:
-      'em uma praia tropical paradisíaca ao pôr do sol, com coqueiros, areia clara e mar azul-turquesa, fotorrealista',
+      'on a paradise tropical beach at golden-hour sunset, with palm trees, soft white sand and turquoise sea in the background',
   },
 ];
-
-export function loadConfig() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {...DEFAULT_CONFIG};
-    const stored = JSON.parse(raw);
-    return {
-      ...DEFAULT_CONFIG,
-      ...stored,
-      emailjs: {...DEFAULT_CONFIG.emailjs, ...(stored.emailjs || {})},
-    };
-  } catch {
-    return {...DEFAULT_CONFIG};
-  }
-}
-
-export function saveConfig(config) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-}

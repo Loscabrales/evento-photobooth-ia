@@ -1,7 +1,10 @@
+/* Modo quiosque: viewport fixo, nunca há rolagem de página */
 html,
 body,
 #root {
   height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
@@ -9,44 +12,38 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* O miolo (StackItem as="main") vira grid para o conteúdo esticar e centralizar na vertical */
-main {
-  display: grid;
+/* Raiz do app: camada fixa que ocupa exatamente o viewport */
+.pb-app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
 }
 
 /* Toques respondem imediatamente (sem atraso de double-tap zoom) */
 button,
 video,
-.pb-camera {
+.pb-app {
   touch-action: manipulation;
 }
 
-/* Moldura da câmera: o Overlay (scrim + dica/timer) precisa acompanhar o arredondamento */
-.pb-camera {
-  width: 100%;
-  max-width: 640px;
-  border-radius: var(--radius-container);
-  overflow: hidden;
-  box-shadow: var(--shadow-high);
-  cursor: pointer;
-  user-select: none;
+/* ---------- Telas simples (início, erros, agradecimento) ---------- */
+.pb-screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--spacing-6);
 }
 
-/* Elementos de mídia (video/img não são cobertos pelos componentes de layout) */
-.pb-video,
-.pb-photo {
-  display: block;
+/* ---------- Palco de mídia em tela cheia (câmera / foto) ---------- */
+.pb-stage {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-height: 55dvh;
-  aspect-ratio: 4 / 3;
+  height: 100%;
   object-fit: cover;
   background: var(--color-background-surface);
-}
-
-.pb-photo {
-  max-width: 640px;
-  border-radius: var(--radius-container);
-  box-shadow: var(--shadow-high);
+  user-select: none;
 }
 
 /* Espelha o preview para dar sensação de espelho (selfie) */
@@ -54,47 +51,194 @@ video,
   transform: scaleX(-1);
 }
 
-/* Celulares e tablets em pé: câmera em retrato ocupando a maior parte da tela */
-@media (max-width: 900px) and (orientation: portrait) {
-  .pb-camera,
-  .pb-photo {
-    max-width: 100%;
-  }
+/* Fundo desfocado nas etapas de cenário/geração: a própria foto vira ambiente */
+.pb-stage-blur {
+  filter: blur(18px) brightness(0.45) saturate(1.1);
+  transform: scale(1.08);
+}
 
-  .pb-video,
-  .pb-photo {
-    aspect-ratio: 3 / 4;
-    max-height: 62dvh;
+/* Flash suave quando a foto capturada aparece */
+.pb-flash {
+  animation: pb-flash 0.5s ease-out;
+}
+
+@keyframes pb-flash {
+  from {
+    filter: brightness(2.6);
+  }
+  to {
+    filter: brightness(1);
   }
 }
 
-.pb-result-img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 3 / 4;
-  object-fit: cover;
-  border-radius: var(--radius-element);
+/* Conteúdo sobre o palco */
+.pb-stage-overlay {
+  position: absolute;
+  inset: 0;
 }
 
-.pb-chosen-img {
-  display: block;
-  width: 100%;
-  max-width: 520px;
-  max-height: 50dvh;
+/* Escurecimento mínimo para o texto de instrução ficar legível */
+.pb-scrim-min {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+/* Gradiente inferior para a etapa "Gostou da foto?" */
+.pb-scrim-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.72),
+    rgba(0, 0, 0, 0.28) 32%,
+    rgba(0, 0, 0, 0) 55%
+  );
+  padding-bottom: max(var(--spacing-8), env(safe-area-inset-bottom));
+}
+
+/* Dica "Toque na tela": pulso contínuo e sutil */
+.pb-tap-hint {
+  animation: pb-pulse 2.2s ease-in-out infinite;
+  text-shadow: 0 0.125rem 1rem rgba(0, 0, 0, 0.55);
+}
+
+@keyframes pb-pulse {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+/* Contagem regressiva: cada número "salta" ao entrar */
+.pb-countdown {
+  animation: pb-pop 0.9s ease-out;
+  text-shadow: 0 0.25rem 1.5rem rgba(0, 0, 0, 0.6);
+}
+
+@keyframes pb-pop {
+  0% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Botão discreto no canto (Voltar durante a captura) */
+.pb-corner {
+  position: absolute;
+  top: max(var(--spacing-3), env(safe-area-inset-top));
+  left: max(var(--spacing-3), env(safe-area-inset-left));
+}
+
+/* ---------- Resultados: slider de tela cheia ---------- */
+.pb-results {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.pb-carousel-wrap {
+  position: relative;
+  min-height: 0;
+}
+
+.pb-carousel {
+  height: 100%;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pb-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.pb-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-2) var(--spacing-5);
+}
+
+.pb-slide img {
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
   border-radius: var(--radius-container);
   box-shadow: var(--shadow-high);
+  user-select: none;
 }
 
-/* TV / telões: mais área útil a partir de 1800px */
-@media (min-width: 1800px) {
-  .pb-video,
-  .pb-photo {
-    max-width: 900px;
-    max-height: 60dvh;
-  }
+.pb-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
 
-  .pb-chosen-img {
-    max-width: 760px;
-  }
+.pb-arrow-left {
+  left: var(--spacing-3);
+}
+
+.pb-arrow-right {
+  right: var(--spacing-3);
+}
+
+/* Bolinhas indicadoras do slider */
+.pb-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  background: var(--color-border-primary);
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.pb-dot-active {
+  background: var(--color-content-primary);
+  transform: scale(1.35);
+}
+
+/* ---------- Envio: foto sempre 100% visível + formulário ---------- */
+.pb-send {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.pb-send-photo {
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-4) var(--spacing-5) 0;
+}
+
+.pb-send-photo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-container);
+  box-shadow: var(--shadow-high);
+  user-select: none;
 }

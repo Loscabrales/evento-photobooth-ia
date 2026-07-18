@@ -1,19 +1,15 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {VStack, HStack, StackItem} from '@astryxdesign/core/Stack';
+import {VStack, HStack} from '@astryxdesign/core/Stack';
 import {Button} from '@astryxdesign/core/Button';
 import {Text} from '@astryxdesign/core/Text';
 import {Heading} from '@astryxdesign/core/Heading';
 import {SelectableCard} from '@astryxdesign/core/SelectableCard';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {Banner} from '@astryxdesign/core/Banner';
-import {FileInput} from '@astryxdesign/core/FileInput';
-import {FormLayout} from '@astryxdesign/core/FormLayout';
-import {Overlay} from '@astryxdesign/core/Overlay';
 import {MediaTheme} from '@astryxdesign/core/theme';
 
-import {DEFAULT_CONFIG, SCENARIOS, loadConfig, saveConfig} from './config.js';
+import {CONFIG, SCENARIOS} from './config.js';
 import {generateImage, isEmailConfigured, sendPhotoByEmail, dataUrlToFile} from './api.js';
 import {useSpatialNav} from './useSpatialNav.js';
 
@@ -34,48 +30,27 @@ function resizeToDataUrl(source, width, height, mirror) {
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      try {
-        resolve(resizeToDataUrl(img, img.naturalWidth, img.naturalHeight, false));
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Não foi possível ler a imagem.'));
-    };
-    img.src = url;
-  });
-}
-
 export default function App() {
-  const [config, setConfig] = useState(loadConfig);
   const [step, setStep] = useState('start');
   const [photo, setPhoto] = useState(null);
   const [scenarioId, setScenarioId] = useState(SCENARIOS[0].id);
   const [results, setResults] = useState([]);
-  const [chosenIndex, setChosenIndex] = useState(null);
+  const [chosenIndex, setChosenIndex] = useState(0);
   const [genError, setGenError] = useState('');
   const [genProgress, setGenProgress] = useState(0);
 
   const [cameraError, setCameraError] = useState('');
+  const [cameraRetry, setCameraRetry] = useState(0);
   const [countdown, setCountdown] = useState(null);
-  const [uploadFile, setUploadFile] = useState(null);
 
   const [email, setEmail] = useState('');
   const [emailStatus, setEmailStatus] = useState(null);
-
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [draftConfig, setDraftConfig] = useState(config);
+  const [isSending, setIsSending] = useState(false);
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const countdownIdRef = useRef(0);
+  const trackRef = useRef(null);
 
   useSpatialNav();
 
@@ -97,21 +72,19 @@ export default function App() {
       .catch(() => {
         if (!cancelled) {
           setCameraError(
-            'Não foi possível acessar a câmera neste aparelho. Você ainda pode enviar uma foto abaixo.',
+            'Não foi possível acessar a câmera. Verifique a permissão do navegador e tente de novo.',
           );
         }
       });
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError(
-        'Este aparelho não tem câmera disponível no navegador. Você ainda pode enviar uma foto abaixo.',
-      );
+      setCameraError('Este aparelho não tem câmera disponível no navegador.');
     }
     return () => {
       cancelled = true;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [step, photo]);
+  }, [step, photo, cameraRetry]);
 
   // Foco no primeiro botão a cada troca de etapa (navegação por controle de TV).
   // Na captura o foco fica livre: Enter/OK do controle dispara o timer, como o toque.
@@ -128,11 +101,11 @@ export default function App() {
     countdownIdRef.current += 1; // cancela qualquer contagem em andamento
     setPhoto(null);
     setResults([]);
-    setChosenIndex(null);
+    setChosenIndex(0);
     setGenError('');
     setEmail('');
     setEmailStatus(null);
-    setUploadFile(null);
+    setIsSending(false);
     setCountdown(null);
     setStep('start');
   }, []);
@@ -185,11 +158,11 @@ export default function App() {
 
   // Toque em qualquer lugar da tela (ou Enter/OK do controle) dispara o timer de 3s
   useEffect(() => {
-    if (step !== 'capture' || photo || countdown !== null || cameraError || settingsOpen) {
+    if (step !== 'capture' || photo || countdown !== null || cameraError) {
       return undefined;
     }
     function trigger(event) {
-      if (event.target.closest?.('button, input, label, a, dialog')) return;
+      if (event.target.closest?.('button, input, label, a')) return;
       startCountdown();
     }
     function onKeyDown(event) {
@@ -201,22 +174,13 @@ export default function App() {
       window.removeEventListener('pointerdown', trigger);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [step, photo, countdown, cameraError, settingsOpen]);
-
-  async function handleUpload(file) {
-    setUploadFile(file);
-    if (!file) return;
-    try {
-      setPhoto(await fileToDataUrl(file));
-    } catch {
-      setCameraError('Não foi possível ler essa imagem. Tente outro arquivo.');
-      setUploadFile(null);
-    }
-  }
+  }, [step, photo, countdown, cameraError]);
 
   async function generateAll() {
-    if (!config.apiKey) {
-      setGenError('Nenhuma chave da OpenRouter configurada. Toque na engrenagem (⚙) e cole a chave.');
+    if (!CONFIG.apiKey) {
+      setGenError(
+        'A chave da API não foi configurada neste build. Defina VITE_OPENROUTER_API_KEY e publique novamente.',
+      );
       setStep('generating');
       return;
     }
@@ -226,11 +190,11 @@ export default function App() {
     setResults([]);
     setGenProgress(0);
 
-    const total = Math.max(1, Math.min(3, config.variations));
+    const total = Math.max(1, Math.min(3, CONFIG.variations));
     const tasks = Array.from({length: total}, (_, i) =>
       generateImage({
-        apiKey: config.apiKey,
-        model: config.model,
+        apiKey: CONFIG.apiKey,
+        model: CONFIG.model,
         photoDataUrl: photo,
         scenarioPrompt: scenario.prompt,
         variantIndex: i,
@@ -249,21 +213,45 @@ export default function App() {
     setStep('results');
   }
 
+  // Slider de favoritas: swipe atualiza o índice; setas/bolinhas rolam até o slide
+  function onTrackScroll() {
+    const el = trackRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const i = Math.round(el.scrollLeft / el.clientWidth);
+    setChosenIndex(Math.max(0, Math.min(results.length - 1, i)));
+  }
+
+  function goToSlide(i) {
+    const el = trackRef.current;
+    if (!el) return;
+    const target = Math.max(0, Math.min(results.length - 1, i));
+    const left = target * el.clientWidth;
+    if ('scrollBehavior' in document.documentElement.style) {
+      el.scrollTo({left, behavior: 'smooth'});
+    } else {
+      el.scrollLeft = left; // navegadores antigos (TVs) sem scroll suave
+    }
+    setChosenIndex(target);
+  }
+
   async function handleSendEmail() {
     if (!EMAIL_REGEX.test(email)) {
       setEmailStatus({type: 'error', message: 'Digite um e-mail válido.'});
       return;
     }
+    setIsSending(true);
     try {
       await sendPhotoByEmail({
-        emailjs: config.emailjs,
+        emailjs: CONFIG.emailjs,
         toEmail: email,
-        eventName: config.eventName,
+        eventName: CONFIG.eventName,
         imageDataUrl: results[chosenIndex],
       });
       setStep('sent');
     } catch (err) {
       setEmailStatus({type: 'error', message: `Falha no envio: ${err.message}`});
+    } finally {
+      setIsSending(false);
     }
   }
 
@@ -271,7 +259,7 @@ export default function App() {
     try {
       const file = await dataUrlToFile(results[chosenIndex], 'foto-do-evento.png');
       if (navigator.canShare?.({files: [file]})) {
-        await navigator.share({files: [file], title: config.eventName});
+        await navigator.share({files: [file], title: CONFIG.eventName});
       } else {
         handleDownload();
       }
@@ -287,95 +275,95 @@ export default function App() {
     link.click();
   }
 
-  function openSettings() {
-    setDraftConfig(config);
-    setSettingsOpen(true);
-  }
-
-  function saveSettings() {
-    setConfig(draftConfig);
-    saveConfig(draftConfig);
-    setSettingsOpen(false);
-  }
-
-  const emailReady = isEmailConfigured(config.emailjs);
+  const emailReady = isEmailConfigured(CONFIG.emailjs);
 
   return (
-    <VStack minHeight="100dvh" gap={0}>
-      <HStack as="header" paddingInline={4} paddingBlock={2} justify="between" align="center">
-        <Text type="label" color="secondary">
-          {config.eventName}
-        </Text>
-        <Button label="Configurações" variant="ghost" size="sm" onClick={openSettings}>
-          ⚙
-        </Button>
-      </HStack>
+    <main className="pb-app">
+      {step === 'start' && (
+        <section className="pb-screen">
+          <VStack gap={6} hAlign="center" maxWidth={640}>
+            <Text type="label" color="secondary">
+              {CONFIG.eventName}
+            </Text>
+            <Heading level={1} type="display-2" justify="center" textWrap="balance">
+              Sua foto mágica ✨
+            </Heading>
+            <Text type="large" color="secondary" justify="center" as="p" textWrap="balance">
+              Tire uma selfie e a inteligência artificial coloca você no cenário do evento. Depois é
+              só escolher a favorita e receber por e-mail.
+            </Text>
+            <Button label="Começar" variant="primary" size="lg" onClick={() => setStep('capture')} />
+          </VStack>
+        </section>
+      )}
 
-      <StackItem size="fill" as="main">
-        <VStack height="100%" paddingInline={4} paddingBlock={4} gap={6} hAlign="center" vAlign="center">
-          {step === 'start' && (
-            <>
-              <Heading level={1} type="display-2" justify="center" textWrap="balance">
-                Sua foto mágica ✨
-              </Heading>
-              <Text type="large" color="secondary" justify="center" as="p" textWrap="balance">
-                Tire uma selfie e a inteligência artificial coloca você no cenário do evento.
-                Depois é só escolher a favorita e receber por e-mail.
-              </Text>
-              <Button label="Começar" variant="primary" size="lg" onClick={() => setStep('capture')} />
-            </>
-          )}
+      {step === 'capture' && !photo && cameraError && (
+        <section className="pb-screen">
+          <VStack gap={4} hAlign="center" maxWidth={560}>
+            <Banner status="warning" title="Câmera indisponível" description={cameraError} />
+            <HStack gap={3} wrap="wrap" hAlign="center">
+              <Button
+                label="Tentar novamente"
+                variant="primary"
+                onClick={() => setCameraRetry((n) => n + 1)}
+              />
+              <Button label="Voltar" variant="ghost" onClick={restart} />
+            </HStack>
+          </VStack>
+        </section>
+      )}
 
-          {step === 'capture' && !photo && (
-            <>
-              <Heading level={1} justify="center">
-                Prepare o sorriso!
-              </Heading>
-              {cameraError ? (
-                <Banner status="warning" title="Câmera indisponível" description={cameraError} />
+      {step === 'capture' && !photo && !cameraError && (
+        <>
+          <video ref={videoRef} className="pb-stage pb-video" autoPlay playsInline muted />
+          <MediaTheme mode="dark">
+            <VStack
+              className="pb-stage-overlay pb-scrim-min"
+              vAlign="center"
+              hAlign="center"
+              paddingInline={6}
+            >
+              {countdown !== null ? (
+                <VStack key={countdown} className="pb-countdown" hAlign="center">
+                  <Heading level={2} type="display-1" justify="center">
+                    {countdown === 0 ? '📸' : countdown}
+                  </Heading>
+                </VStack>
               ) : (
-                <Overlay
-                  className="pb-camera"
-                  position={countdown !== null ? 'fill' : 'bottom'}
-                  align="center"
-                  scrim="dark"
-                  content={
-                    <MediaTheme mode="dark">
-                      {countdown !== null ? (
-                        <Heading level={2} type="display-1" justify="center">
-                          {countdown === 0 ? '📸' : countdown}
-                        </Heading>
-                      ) : (
-                        <Text type="large" weight="semibold" justify="center">
-                          👆 Toque na tela para tirar a foto
-                        </Text>
-                      )}
-                    </MediaTheme>
-                  }
-                >
-                  <video ref={videoRef} className="pb-video" autoPlay playsInline muted />
-                </Overlay>
-              )}
-              {countdown === null && (
-                <VStack gap={3} hAlign="center" width="100%" maxWidth={480}>
-                  <FileInput
-                    label={cameraError ? 'Envie uma foto do aparelho' : 'Ou envie uma foto do aparelho'}
-                    value={uploadFile}
-                    onChange={handleUpload}
-                    accept="image/*"
-                  />
-                  <Button label="Voltar" variant="ghost" size="sm" onClick={restart} />
+                <VStack className="pb-tap-hint" gap={2} hAlign="center">
+                  <Heading level={2} type="display-2" justify="center" aria-hidden>
+                    👆
+                  </Heading>
+                  <Text type="large" weight="semibold" justify="center" textWrap="balance">
+                    Toque na tela para tirar seu retrato
+                  </Text>
                 </VStack>
               )}
-            </>
-          )}
+            </VStack>
+            {countdown === null && (
+              <HStack className="pb-corner">
+                <Button label="Voltar" variant="ghost" size="sm" onClick={restart} />
+              </HStack>
+            )}
+          </MediaTheme>
+        </>
+      )}
 
-          {step === 'capture' && photo && (
-            <>
+      {step === 'capture' && photo && (
+        <>
+          <img className="pb-stage pb-flash" src={photo} alt="Sua foto capturada" />
+          <MediaTheme mode="dark">
+            <VStack
+              className="pb-stage-overlay pb-scrim-bottom"
+              vAlign="end"
+              hAlign="center"
+              gap={4}
+              paddingInline={6}
+              paddingBlock={8}
+            >
               <Heading level={1} justify="center">
                 Gostou da foto?
               </Heading>
-              <img className="pb-photo" src={photo} alt="Sua foto capturada" />
               <HStack gap={3} wrap="wrap" hAlign="center">
                 <Button
                   label="Usar esta foto"
@@ -387,34 +375,40 @@ export default function App() {
                   label="Tirar outra"
                   variant="secondary"
                   size="lg"
-                  onClick={() => {
-                    setPhoto(null);
-                    setUploadFile(null);
-                  }}
+                  onClick={() => setPhoto(null)}
                 />
               </HStack>
-            </>
-          )}
+            </VStack>
+          </MediaTheme>
+        </>
+      )}
 
-          {step === 'scenario' && (
-            <>
+      {step === 'scenario' && (
+        <>
+          <img className="pb-stage pb-stage-blur" src={photo} alt="" aria-hidden />
+          <MediaTheme mode="dark">
+            <VStack
+              className="pb-stage-overlay"
+              vAlign="center"
+              hAlign="center"
+              gap={5}
+              paddingInline={5}
+            >
               <Heading level={1} justify="center">
                 Escolha seu cenário
               </Heading>
-              <HStack gap={3} wrap="wrap" hAlign="center" maxWidth={980}>
+              <HStack gap={3} wrap="wrap" hAlign="center" maxWidth={760}>
                 {SCENARIOS.map((s) => (
                   <SelectableCard
                     key={s.id}
                     label={s.name}
                     isSelected={scenarioId === s.id}
                     onChange={() => setScenarioId(s.id)}
-                    width="min(220px, 44vw)"
+                    width="min(200px, 42vw)"
                   >
-                    <VStack gap={1} hAlign="center">
-                      <Text type="large" justify="center">
-                        {s.name}
-                      </Text>
-                    </VStack>
+                    <Text type="large" justify="center">
+                      {s.name}
+                    </Text>
                   </SelectableCard>
                 ))}
               </HStack>
@@ -422,69 +416,123 @@ export default function App() {
                 <Button label="Gerar minha foto ✨" variant="primary" size="lg" onClick={generateAll} />
                 <Button label="Voltar" variant="ghost" size="sm" onClick={() => setStep('capture')} />
               </HStack>
-            </>
-          )}
+            </VStack>
+          </MediaTheme>
+        </>
+      )}
 
-          {step === 'generating' && (
-            <>
-              {genError ? (
-                <VStack gap={4} hAlign="center" maxWidth={560}>
-                  <Banner status="error" title="Ops, algo deu errado" description={genError} />
-                  <HStack gap={3} wrap="wrap" hAlign="center">
-                    <Button label="Tentar novamente" variant="primary" size="lg" onClick={generateAll} />
-                    <Button label="Recomeçar" variant="ghost" onClick={restart} />
-                  </HStack>
-                </VStack>
-              ) : (
-                <VStack gap={4} hAlign="center">
-                  <Spinner size="lg" label="Criando sua foto mágica…" />
-                  <Text color="secondary">
-                    {genProgress} de {Math.max(1, Math.min(3, config.variations))} imagens prontas
-                  </Text>
-                </VStack>
-              )}
-            </>
-          )}
+      {step === 'generating' && genError && (
+        <section className="pb-screen">
+          <VStack gap={4} hAlign="center" maxWidth={560}>
+            <Banner status="error" title="Ops, algo deu errado" description={genError} />
+            <HStack gap={3} wrap="wrap" hAlign="center">
+              <Button label="Tentar novamente" variant="primary" size="lg" onClick={generateAll} />
+              <Button label="Recomeçar" variant="ghost" onClick={restart} />
+            </HStack>
+          </VStack>
+        </section>
+      )}
 
-          {step === 'results' && (
-            <>
-              <Heading level={1} justify="center">
-                Escolha a sua favorita
-              </Heading>
-              <HStack gap={3} wrap="wrap" hAlign="center" maxWidth={1100}>
-                {results.map((src, i) => (
-                  <SelectableCard
-                    key={i}
-                    label={`Opção ${i + 1}`}
-                    isSelected={chosenIndex === i}
-                    onChange={() => setChosenIndex(i)}
-                    width="min(280px, 86vw)"
-                    padding={2}
+      {step === 'generating' && !genError && (
+        <>
+          <img className="pb-stage pb-stage-blur" src={photo} alt="" aria-hidden />
+          <MediaTheme mode="dark">
+            <VStack className="pb-stage-overlay" vAlign="center" hAlign="center" gap={4}>
+              <Spinner size="lg" label="Criando sua foto mágica…" />
+              <Text color="secondary">
+                {genProgress} de {Math.max(1, Math.min(3, CONFIG.variations))} imagens prontas
+              </Text>
+            </VStack>
+          </MediaTheme>
+        </>
+      )}
+
+      {step === 'results' && (
+        <section className="pb-results">
+          <VStack paddingBlock={3} paddingInline={4} hAlign="center">
+            <Heading level={1} justify="center">
+              Escolha sua favorita
+            </Heading>
+          </VStack>
+
+          <section className="pb-carousel-wrap">
+            <ul
+              className="pb-carousel"
+              ref={trackRef}
+              onScroll={onTrackScroll}
+              aria-label="Fotos geradas"
+            >
+              {results.map((src, i) => (
+                <li key={i} className="pb-slide">
+                  <img src={src} alt={`Opção ${i + 1} de ${results.length}`} draggable={false} />
+                </li>
+              ))}
+            </ul>
+            {results.length > 1 && (
+              <>
+                <span className="pb-arrow pb-arrow-left">
+                  <Button
+                    label="Anterior"
+                    variant="secondary"
+                    isDisabled={chosenIndex === 0}
+                    onClick={() => goToSlide(chosenIndex - 1)}
                   >
-                    <img className="pb-result-img" src={src} alt={`Opção ${i + 1}`} />
-                  </SelectableCard>
+                    ‹
+                  </Button>
+                </span>
+                <span className="pb-arrow pb-arrow-right">
+                  <Button
+                    label="Próxima"
+                    variant="secondary"
+                    isDisabled={chosenIndex === results.length - 1}
+                    onClick={() => goToSlide(chosenIndex + 1)}
+                  >
+                    ›
+                  </Button>
+                </span>
+              </>
+            )}
+          </section>
+
+          <VStack gap={3} hAlign="center" paddingInline={4} paddingBlock={4}>
+            {results.length > 1 && (
+              <HStack gap={2} hAlign="center" aria-label="Escolher opção">
+                {results.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    className={`pb-dot${chosenIndex === i ? ' pb-dot-active' : ''}`}
+                    aria-label={`Opção ${i + 1}`}
+                    aria-pressed={chosenIndex === i}
+                    onClick={() => goToSlide(i)}
+                  />
                 ))}
               </HStack>
-              <HStack gap={3} wrap="wrap" hAlign="center">
-                <Button
-                  label="Continuar"
-                  variant="primary"
-                  size="lg"
-                  isDisabled={chosenIndex === null}
-                  onClick={() => setStep('send')}
-                />
-                <Button label="Gerar de novo" variant="secondary" onClick={generateAll} />
-                <Button label="Recomeçar" variant="ghost" onClick={restart} />
-              </HStack>
-            </>
-          )}
+            )}
+            <HStack gap={3} wrap="wrap" hAlign="center">
+              <Button
+                label="Usar esta foto"
+                variant="primary"
+                size="lg"
+                onClick={() => setStep('send')}
+              />
+              <Button label="Gerar de novo" variant="ghost" size="sm" onClick={generateAll} />
+              <Button label="Recomeçar" variant="ghost" size="sm" onClick={restart} />
+            </HStack>
+          </VStack>
+        </section>
+      )}
 
-          {step === 'send' && chosenIndex !== null && (
-            <>
-              <Heading level={1} justify="center">
-                Ficou incrível! 🎉
-              </Heading>
-              <img className="pb-chosen-img" src={results[chosenIndex]} alt="Sua foto escolhida" />
+      {step === 'send' && (
+        <section className="pb-send">
+          <section className="pb-send-photo">
+            <img src={results[chosenIndex]} alt="Sua foto escolhida" draggable={false} />
+          </section>
+          <VStack gap={3} hAlign="center" paddingInline={5} paddingBlock={4}>
+            <Heading level={2} justify="center">
+              Ficou incrível! 🎉
+            </Heading>
+            {emailReady ? (
               <VStack gap={3} width="100%" maxWidth={480}>
                 <TextInput
                   type="email"
@@ -499,99 +547,41 @@ export default function App() {
                   size="lg"
                 />
                 <Button
-                  label="Enviar por e-mail"
+                  label={isSending ? 'Enviando…' : 'Receber por e-mail'}
                   variant="primary"
                   size="lg"
-                  isDisabled={!emailReady}
+                  isDisabled={isSending}
                   clickAction={handleSendEmail}
                 />
-                {!emailReady && (
-                  <Text type="supporting" justify="center">
-                    Envio por e-mail ainda não configurado — use compartilhar ou baixar, ou
-                    configure o EmailJS na engrenagem (⚙).
-                  </Text>
-                )}
-                <HStack gap={3} wrap="wrap" hAlign="center">
-                  <Button label="Compartilhar" variant="secondary" onClick={handleShare} />
-                  <Button label="Baixar" variant="secondary" onClick={handleDownload} />
-                  <Button label="Recomeçar" variant="ghost" onClick={restart} />
-                </HStack>
               </VStack>
-            </>
-          )}
-
-          {step === 'sent' && (
-            <>
-              <Heading level={1} type="display-2" justify="center">
-                Foto enviada! 💌
-              </Heading>
-              <Text type="large" color="secondary" justify="center" as="p">
-                Confira sua caixa de entrada (e o spam, só por garantia). Obrigado por participar!
+            ) : (
+              <Text type="supporting" justify="center">
+                Use os botões abaixo para guardar sua foto.
               </Text>
-              <Button label="Nova foto" variant="primary" size="lg" onClick={restart} />
-            </>
-          )}
-        </VStack>
-      </StackItem>
+            )}
+            <HStack gap={3} wrap="wrap" hAlign="center">
+              <Button label="Compartilhar" variant="secondary" onClick={handleShare} />
+              <Button label="Baixar" variant="secondary" onClick={handleDownload} />
+              <Button label="Voltar" variant="ghost" size="sm" onClick={() => setStep('results')} />
+              <Button label="Recomeçar" variant="ghost" size="sm" onClick={restart} />
+            </HStack>
+          </VStack>
+        </section>
+      )}
 
-      <Dialog isOpen={settingsOpen} onOpenChange={setSettingsOpen} purpose="form" width={520}>
-        <DialogHeader
-          title="Configurações"
-          subtitle="Salvas apenas neste aparelho (localStorage)."
-          onOpenChange={setSettingsOpen}
-        />
-        <VStack gap={4} paddingBlock={3}>
-          <FormLayout>
-            <TextInput
-              label="Nome do evento"
-              value={draftConfig.eventName}
-              onChange={(v) => setDraftConfig((c) => ({...c, eventName: v}))}
-            />
-            <TextInput
-              type="password"
-              label="Chave da OpenRouter"
-              description="Formato sk-or-v1-… Use uma chave com limite de crédito baixo: ela fica exposta no navegador."
-              value={draftConfig.apiKey}
-              onChange={(v) => setDraftConfig((c) => ({...c, apiKey: v.trim()}))}
-            />
-            <TextInput
-              label="Modelo de imagem"
-              description={`Padrão: ${DEFAULT_CONFIG.model}`}
-              value={draftConfig.model}
-              onChange={(v) => setDraftConfig((c) => ({...c, model: v.trim()}))}
-            />
-            <TextInput
-              label="EmailJS · Service ID"
-              isOptional
-              value={draftConfig.emailjs.serviceId}
-              onChange={(v) =>
-                setDraftConfig((c) => ({...c, emailjs: {...c.emailjs, serviceId: v.trim()}}))
-              }
-            />
-            <TextInput
-              label="EmailJS · Template ID"
-              isOptional
-              description="O template precisa do anexo de formulário chamado “foto” e do campo {{to_email}}."
-              value={draftConfig.emailjs.templateId}
-              onChange={(v) =>
-                setDraftConfig((c) => ({...c, emailjs: {...c.emailjs, templateId: v.trim()}}))
-              }
-            />
-            <TextInput
-              label="EmailJS · Public Key"
-              isOptional
-              value={draftConfig.emailjs.publicKey}
-              onChange={(v) =>
-                setDraftConfig((c) => ({...c, emailjs: {...c.emailjs, publicKey: v.trim()}}))
-              }
-            />
-          </FormLayout>
-          <HStack gap={3} justify="end">
-            <Button label="Cancelar" variant="ghost" onClick={() => setSettingsOpen(false)} />
-            <Button label="Salvar" variant="primary" onClick={saveSettings} />
-          </HStack>
-        </VStack>
-      </Dialog>
-    </VStack>
+      {step === 'sent' && (
+        <section className="pb-screen">
+          <VStack gap={5} hAlign="center" maxWidth={640}>
+            <Heading level={1} type="display-2" justify="center">
+              Foto enviada! 💌
+            </Heading>
+            <Text type="large" color="secondary" justify="center" as="p">
+              Confira sua caixa de entrada (e o spam, só por garantia). Obrigado por participar!
+            </Text>
+            <Button label="Nova foto" variant="primary" size="lg" onClick={restart} />
+          </VStack>
+        </section>
+      )}
+    </main>
   );
 }

@@ -2,19 +2,30 @@ const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const EMAILJS_URL = 'https://api.emailjs.com/api/v1.0/email/send-form';
 
 const VARIANT_HINTS = [
-  'Enquadramento: plano médio, pessoa olhando para a câmera.',
-  'Enquadramento: corpo inteiro, pose espontânea e divertida.',
-  'Enquadramento: close cinematográfico com iluminação dramática.',
+  'Framing: medium shot from the waist up, subject looking straight at the camera with a natural smile.',
+  'Framing: wider full-body shot, spontaneous and fun pose that belongs to the scene.',
+  'Framing: cinematic close-up with shallow depth of field and dramatic but flattering light.',
 ];
 
+// Prompt em inglês: modelos de imagem seguem instruções em inglês com mais fidelidade.
+// A ênfase dupla (identidade + integração) reduz os dois defeitos mais comuns:
+// rosto alterado e pessoa "recortada e colada" sobre o fundo.
 function buildPrompt(scenarioPrompt, variantIndex) {
-  return (
-    'Edite esta foto. Mantenha o rosto da pessoa idêntico ao original — ' +
-    'mesmos traços faciais, tom de pele e expressão natural. ' +
-    `Coloque a pessoa ${scenarioPrompt}. ` +
-    `${VARIANT_HINTS[variantIndex % VARIANT_HINTS.length]} ` +
-    'Alta qualidade, sem texto nem marca d’água. Gere apenas a imagem final.'
-  );
+  return [
+    'Edit this photo: take the person from the reference image and place them into a completely new scene.',
+    "IDENTITY (most important): keep the person's face exactly as in the reference —",
+    'identical facial features, face shape, skin tone, hairstyle and natural expression.',
+    'Do not beautify, slim, age or alter the person in any way.',
+    `NEW SCENE: the person is ${scenarioPrompt}.`,
+    VARIANT_HINTS[variantIndex % VARIANT_HINTS.length],
+    'INTEGRATION: the result must look like one single real photograph, never a collage or cut-out.',
+    "Re-light the person to match the scene's light direction, color temperature and intensity;",
+    'add realistic contact shadows and subtle reflected light on skin and clothes;',
+    'match perspective, lens characteristics, film grain and white balance between subject and background;',
+    'blend hair and body edges naturally into the environment.',
+    'Change the original clothing and background as needed so everything belongs to the new scene.',
+    'OUTPUT: exactly one photorealistic, high-resolution image. No text, watermark, borders or split frames.',
+  ].join(' ');
 }
 
 export async function generateImage({apiKey, model, photoDataUrl, scenarioPrompt, variantIndex}) {
