@@ -14,6 +14,8 @@ export const CONFIG = {
     templateId: env.VITE_EMAILJS_TEMPLATE_ID || '',
     publicKey: env.VITE_EMAILJS_PUBLIC_KEY || '',
   },
+  // Hospedagem da foto para o link do e-mail (https://api.imgbb.com)
+  imgbbKey: env.VITE_IMGBB_API_KEY || '',
 };
 
 // Prompts em inglês: os modelos de imagem seguem instruções em inglês com mais fidelidade.

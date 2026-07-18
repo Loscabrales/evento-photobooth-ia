@@ -67,22 +67,42 @@ export async function generateImage({apiKey, model, photoDataUrl, scenarioPrompt
   return url;
 }
 
-export function isEmailConfigured(emailjs) {
-  return Boolean(emailjs.serviceId && emailjs.templateId && emailjs.publicKey);
+export function isEmailConfigured(emailjs, imgbbKey) {
+  return Boolean(emailjs.serviceId && emailjs.templateId && emailjs.publicKey && imgbbKey);
 }
 
-// Envia via EmailJS (https://www.emailjs.com). O template precisa ter um
-// anexo do tipo "Form File Attachment" com o nome de parâmetro "foto"
-// e usar {{to_email}} como destinatário.
-export async function sendPhotoByEmail({emailjs, toEmail, eventName, imageDataUrl}) {
-  const blob = await (await fetch(imageDataUrl)).blob();
+const IMGBB_URL = 'https://api.imgbb.com/1/upload';
+const IMGBB_EXPIRATION_SECONDS = 60 * 60 * 24 * 30; // apagada sozinha em 30 dias
+
+// Hospeda a foto no ImgBB e devolve a URL pública direta (i.ibb.co/…).
+// Necessário porque o app é estático: sem servidor próprio, o e-mail só
+// consegue exibir/baixar a foto a partir de um link hospedado.
+export async function uploadPhoto({imgbbKey, imageDataUrl}) {
+  const form = new FormData();
+  form.append('key', imgbbKey);
+  form.append('image', imageDataUrl.split(',')[1]); // base64 sem o prefixo data:
+  form.append('name', 'foto-do-evento');
+  form.append('expiration', String(IMGBB_EXPIRATION_SECONDS));
+
+  const res = await fetch(IMGBB_URL, {method: 'POST', body: form});
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.data?.url) {
+    throw new Error(data?.error?.message || `Erro ${res.status} ao hospedar a foto`);
+  }
+  return data.data.url;
+}
+
+// Envia via EmailJS (https://www.emailjs.com). O template usa {{to_email}}
+// como destinatário e recebe {{event_name}} e {{photo_url}} (foto hospedada
+// no ImgBB — exibida inline no corpo e oferecida como link de download).
+export async function sendPhotoByEmail({emailjs, toEmail, eventName, photoUrl}) {
   const form = new FormData();
   form.append('service_id', emailjs.serviceId);
   form.append('template_id', emailjs.templateId);
   form.append('user_id', emailjs.publicKey);
   form.append('to_email', toEmail);
   form.append('event_name', eventName);
-  form.append('foto', new File([blob], 'foto-do-evento.png', {type: blob.type || 'image/png'}));
+  form.append('photo_url', photoUrl);
 
   const res = await fetch(EMAILJS_URL, {method: 'POST', body: form});
   if (!res.ok) {

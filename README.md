@@ -28,24 +28,26 @@ Não há tela de configuração: as credenciais entram no build via variáveis `
 - **Local** — arquivo `.env.local` (ignorado pelo git).
 - **Produção (GitHub Pages)** — em *Settings → Secrets and variables → Actions*, crie os
   **secrets** `VITE_OPENROUTER_API_KEY`, `VITE_EMAILJS_SERVICE_ID`,
-  `VITE_EMAILJS_TEMPLATE_ID`, `VITE_EMAILJS_PUBLIC_KEY` e (opcional) as **variables**
-  `VITE_EVENT_NAME` e `VITE_IMAGE_MODEL`. O workflow injeta tudo no build.
+  `VITE_EMAILJS_TEMPLATE_ID`, `VITE_EMAILJS_PUBLIC_KEY`, `VITE_IMGBB_API_KEY` e
+  (opcional) as **variables** `VITE_EVENT_NAME` e `VITE_IMAGE_MODEL`.
+  O workflow injeta tudo no build.
 
 ⚠️ Como é um app estático (sem backend), os valores ficam embutidos no JavaScript publicado.
 Use uma chave da OpenRouter dedicada com **limite de crédito baixo** e revogue depois do evento.
 
-### E-mail (EmailJS)
+### E-mail (EmailJS + ImgBB)
 
-Crie uma conta em [emailjs.com](https://www.emailjs.com), conecte um serviço de e-mail e crie
-um template com:
+O envio funciona sem anexo (recurso pago do EmailJS): a foto é hospedada no
+[ImgBB](https://api.imgbb.com) (grátis, expira sozinha em 30 dias) e o e-mail exibe a
+imagem inline com um link/botão de download.
 
-- destinatário: `{{to_email}}`;
-- variável `{{event_name}}` (opcional, para assunto/corpo);
-- um anexo do tipo **Form File Attachment** com nome de parâmetro `foto`
-  (anexos exigem plano pago do EmailJS; sem isso os botões Compartilhar/Baixar seguem funcionando).
+1. Crie uma chave gratuita em [api.imgbb.com](https://api.imgbb.com) → `VITE_IMGBB_API_KEY`.
+2. Crie uma conta em [emailjs.com](https://www.emailjs.com), conecte um serviço de e-mail e
+   crie um template com destinatário `{{to_email}}` e as variáveis `{{event_name}}` e
+   `{{photo_url}}` no corpo.
 
-Se as variáveis do EmailJS não estiverem no build, o app esconde o campo de e-mail e
-oferece apenas Compartilhar/Baixar.
+Se as variáveis do EmailJS ou do ImgBB não estiverem no build, o app esconde o campo de
+e-mail e oferece apenas Compartilhar/Baixar.
 
 Os cenários temáticos ficam em [src/config.js](src/config.js) (`SCENARIOS`) — os prompts são em
 inglês (os modelos seguem melhor); edite para o contexto do seu evento antes de publicar.

@@ -10,7 +10,13 @@ import {Banner} from '@astryxdesign/core/Banner';
 import {MediaTheme} from '@astryxdesign/core/theme';
 
 import {CONFIG, SCENARIOS} from './config.js';
-import {generateImage, isEmailConfigured, sendPhotoByEmail, dataUrlToFile} from './api.js';
+import {
+  generateImage,
+  isEmailConfigured,
+  sendPhotoByEmail,
+  uploadPhoto,
+  dataUrlToFile,
+} from './api.js';
 import {useSpatialNav} from './useSpatialNav.js';
 
 const MAX_PHOTO_SIZE = 1024;
@@ -241,11 +247,15 @@ export default function App() {
     }
     setIsSending(true);
     try {
+      const photoUrl = await uploadPhoto({
+        imgbbKey: CONFIG.imgbbKey,
+        imageDataUrl: results[chosenIndex],
+      });
       await sendPhotoByEmail({
         emailjs: CONFIG.emailjs,
         toEmail: email,
         eventName: CONFIG.eventName,
-        imageDataUrl: results[chosenIndex],
+        photoUrl,
       });
       setStep('sent');
     } catch (err) {
@@ -275,7 +285,7 @@ export default function App() {
     link.click();
   }
 
-  const emailReady = isEmailConfigured(CONFIG.emailjs);
+  const emailReady = isEmailConfigured(CONFIG.emailjs, CONFIG.imgbbKey);
 
   return (
     <main className="pb-app">
