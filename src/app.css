@@ -6,6 +6,30 @@ body,
 
 body {
   background: var(--color-background-body);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* O miolo (StackItem as="main") vira grid para o conteúdo esticar e centralizar na vertical */
+main {
+  display: grid;
+}
+
+/* Toques respondem imediatamente (sem atraso de double-tap zoom) */
+button,
+video,
+.pb-camera {
+  touch-action: manipulation;
+}
+
+/* Moldura da câmera: o Overlay (scrim + dica/timer) precisa acompanhar o arredondamento */
+.pb-camera {
+  width: 100%;
+  max-width: 640px;
+  border-radius: var(--radius-container);
+  overflow: hidden;
+  box-shadow: var(--shadow-high);
+  cursor: pointer;
+  user-select: none;
 }
 
 /* Elementos de mídia (video/img não são cobertos pelos componentes de layout) */
@@ -13,17 +37,35 @@ body {
 .pb-photo {
   display: block;
   width: 100%;
-  max-width: 640px;
   max-height: 55dvh;
+  aspect-ratio: 4 / 3;
   object-fit: cover;
+  background: var(--color-background-surface);
+}
+
+.pb-photo {
+  max-width: 640px;
   border-radius: var(--radius-container);
   box-shadow: var(--shadow-high);
-  background: var(--color-background-surface);
 }
 
 /* Espelha o preview para dar sensação de espelho (selfie) */
 .pb-video {
   transform: scaleX(-1);
+}
+
+/* Celulares e tablets em pé: câmera em retrato ocupando a maior parte da tela */
+@media (max-width: 900px) and (orientation: portrait) {
+  .pb-camera,
+  .pb-photo {
+    max-width: 100%;
+  }
+
+  .pb-video,
+  .pb-photo {
+    aspect-ratio: 3 / 4;
+    max-height: 62dvh;
+  }
 }
 
 .pb-result-img {

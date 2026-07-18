@@ -10,6 +10,8 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {Banner} from '@astryxdesign/core/Banner';
 import {FileInput} from '@astryxdesign/core/FileInput';
 import {FormLayout} from '@astryxdesign/core/FormLayout';
+import {Overlay} from '@astryxdesign/core/Overlay';
+import {MediaTheme} from '@astryxdesign/core/theme';
 
 import {DEFAULT_CONFIG, SCENARIOS, loadConfig, saveConfig} from './config.js';
 import {generateImage, isEmailConfigured, sendPhotoByEmail, dataUrlToFile} from './api.js';
@@ -73,6 +75,7 @@ export default function App() {
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const countdownIdRef = useRef(0);
 
   useSpatialNav();
 
@@ -110,13 +113,19 @@ export default function App() {
     };
   }, [step, photo]);
 
-  // Foco no primeiro botão a cada troca de etapa (navegação por controle de TV)
+  // Foco no primeiro botão a cada troca de etapa (navegação por controle de TV).
+  // Na captura o foco fica livre: Enter/OK do controle dispara o timer, como o toque.
   useEffect(() => {
+    if (step === 'capture' && !photo) {
+      document.activeElement?.blur?.();
+      return;
+    }
     const el = document.querySelector('main button, main input');
     el?.focus();
   }, [step, photo]);
 
   const restart = useCallback(() => {
+    countdownIdRef.current += 1; // cancela qualquer contagem em andamento
     setPhoto(null);
     setResults([]);
     setChosenIndex(null);
@@ -136,14 +145,17 @@ export default function App() {
   }, [step, restart]);
 
   function startCountdown() {
+    const id = ++countdownIdRef.current;
     setCountdown(3);
     const tick = (n) => {
+      if (countdownIdRef.current !== id) return; // cancelada (Voltar/novo toque)
       if (n === 0) {
         snapPhoto();
         setCountdown(null);
         return;
       }
       setTimeout(() => {
+        if (countdownIdRef.current !== id) return;
         setCountdown(n - 1);
         tick(n - 1);
       }, 1000);
@@ -153,9 +165,43 @@ export default function App() {
 
   function snapPhoto() {
     const video = videoRef.current;
-    if (!video || !video.videoWidth) return;
-    setPhoto(resizeToDataUrl(video, video.videoWidth, video.videoHeight, true));
+    if (!video) return;
+    const capture = () => {
+      navigator.vibrate?.(60);
+      setPhoto(resizeToDataUrl(video, video.videoWidth, video.videoHeight, true));
+    };
+    if (video.videoWidth) {
+      capture();
+      return;
+    }
+    // Câmera ainda aquecendo: captura no primeiro frame disponível (até 4s)
+    const onReady = () => {
+      video.removeEventListener('loadeddata', onReady);
+      if (video.videoWidth) capture();
+    };
+    video.addEventListener('loadeddata', onReady);
+    setTimeout(() => video.removeEventListener('loadeddata', onReady), 4000);
   }
+
+  // Toque em qualquer lugar da tela (ou Enter/OK do controle) dispara o timer de 3s
+  useEffect(() => {
+    if (step !== 'capture' || photo || countdown !== null || cameraError || settingsOpen) {
+      return undefined;
+    }
+    function trigger(event) {
+      if (event.target.closest?.('button, input, label, a, dialog')) return;
+      startCountdown();
+    }
+    function onKeyDown(event) {
+      if (event.key === 'Enter') trigger(event);
+    }
+    window.addEventListener('pointerdown', trigger);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', trigger);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [step, photo, countdown, cameraError, settingsOpen]);
 
   async function handleUpload(file) {
     setUploadFile(file);
@@ -288,19 +334,32 @@ export default function App() {
               {cameraError ? (
                 <Banner status="warning" title="Câmera indisponível" description={cameraError} />
               ) : (
-                <video ref={videoRef} className="pb-video" autoPlay playsInline muted />
+                <Overlay
+                  className="pb-camera"
+                  position={countdown !== null ? 'fill' : 'bottom'}
+                  align="center"
+                  scrim="dark"
+                  content={
+                    <MediaTheme mode="dark">
+                      {countdown !== null ? (
+                        <Heading level={2} type="display-1" justify="center">
+                          {countdown === 0 ? '📸' : countdown}
+                        </Heading>
+                      ) : (
+                        <Text type="large" weight="semibold" justify="center">
+                          👆 Toque na tela para tirar a foto
+                        </Text>
+                      )}
+                    </MediaTheme>
+                  }
+                >
+                  <video ref={videoRef} className="pb-video" autoPlay playsInline muted />
+                </Overlay>
               )}
-              {countdown !== null ? (
-                <Heading level={2} type="display-1" justify="center">
-                  {countdown === 0 ? '📸' : countdown}
-                </Heading>
-              ) : (
+              {countdown === null && (
                 <VStack gap={3} hAlign="center" width="100%" maxWidth={480}>
-                  {!cameraError && (
-                    <Button label="Tirar foto" variant="primary" size="lg" onClick={startCountdown} />
-                  )}
                   <FileInput
-                    label="Ou envie uma foto do aparelho"
+                    label={cameraError ? 'Envie uma foto do aparelho' : 'Ou envie uma foto do aparelho'}
                     value={uploadFile}
                     onChange={handleUpload}
                     accept="image/*"
@@ -349,7 +408,7 @@ export default function App() {
                     label={s.name}
                     isSelected={scenarioId === s.id}
                     onChange={() => setScenarioId(s.id)}
-                    width={220}
+                    width="min(220px, 44vw)"
                   >
                     <VStack gap={1} hAlign="center">
                       <Text type="large" justify="center">
@@ -399,7 +458,7 @@ export default function App() {
                     label={`Opção ${i + 1}`}
                     isSelected={chosenIndex === i}
                     onChange={() => setChosenIndex(i)}
-                    width={280}
+                    width="min(280px, 86vw)"
                     padding={2}
                   >
                     <img className="pb-result-img" src={src} alt={`Opção ${i + 1}`} />
