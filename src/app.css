@@ -1,0 +1,58 @@
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-background-body);
+}
+
+/* Elementos de mídia (video/img não são cobertos pelos componentes de layout) */
+.pb-video,
+.pb-photo {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  max-height: 55dvh;
+  object-fit: cover;
+  border-radius: var(--radius-container);
+  box-shadow: var(--shadow-high);
+  background: var(--color-background-surface);
+}
+
+/* Espelha o preview para dar sensação de espelho (selfie) */
+.pb-video {
+  transform: scaleX(-1);
+}
+
+.pb-result-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: var(--radius-element);
+}
+
+.pb-chosen-img {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  max-height: 50dvh;
+  object-fit: contain;
+  border-radius: var(--radius-container);
+  box-shadow: var(--shadow-high);
+}
+
+/* TV / telões: mais área útil a partir de 1800px */
+@media (min-width: 1800px) {
+  .pb-video,
+  .pb-photo {
+    max-width: 900px;
+    max-height: 60dvh;
+  }
+
+  .pb-chosen-img {
+    max-width: 760px;
+  }
+}
