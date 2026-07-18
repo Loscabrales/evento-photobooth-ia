@@ -98,6 +98,7 @@ export default function App() {
   const restart = useCallback(() => {
     countdownIdRef.current += 1; // cancela qualquer contagem em andamento
     attemptRef.current = 0;
+    setScenarioId(SCENARIOS[0].id); // próximo convidado começa no padrão
     setPhoto(null);
     setFinalImage(null);
     setGenError('');
@@ -192,7 +193,7 @@ export default function App() {
         apiKey: CONFIG.apiKey,
         model: CONFIG.model,
         photoDataUrl: photo,
-        scenarioPrompt: scenario.prompt,
+        scenario,
         variantIndex: attemptRef.current++,
       });
       setFinalImage(await composeFinalImage(generatedUrl, overlayRef.current));
@@ -367,7 +368,7 @@ export default function App() {
               paddingInline={5}
             >
               <Heading level={1} justify="center">
-                Escolha seu cenário
+                Escolha o estilo da sua foto
               </Heading>
               <HStack gap={3} wrap="wrap" hAlign="center" maxWidth={760}>
                 {SCENARIOS.map((s) => (

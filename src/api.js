@@ -7,29 +7,56 @@ const VARIANT_HINTS = [
   'Framing: cinematic close-up with shallow depth of field and dramatic but flattering light.',
 ];
 
+// Base de TUDO: consistência máxima com a imagem do usuário. Este bloco abre
+// todos os prompts (cenário e estilo) e enumera traço a traço o que não pode
+// mudar — repetição e especificidade são o que os modelos de imagem respeitam.
+const IDENTITY_BLOCK = [
+  'TOP PRIORITY — IDENTITY CONSISTENCY: the person in the result MUST be unmistakably',
+  'the same person as in the reference photo. Treat the reference photo as the single',
+  "source of truth for the person's appearance. Preserve exactly: face shape and",
+  'proportions; eyes (shape, color, spacing); eyebrows; nose; mouth, smile and teeth;',
+  'skin tone; hairstyle, hair color and hairline; facial hair; glasses and accessories;',
+  'visible marks such as freckles, moles or scars; apparent age; gender expression; and',
+  'body type. Never beautify, slim, rejuvenate, change ethnicity or swap identity.',
+  'Someone who knows this person must recognize them instantly.',
+].join(' ');
+
+const OUTPUT_BLOCK =
+  'OUTPUT: exactly one high-resolution image in PORTRAIT orientation with a 3:4 aspect ratio (vertical). No text, watermark, borders or split frames.';
+
 // Prompt em inglês: modelos de imagem seguem instruções em inglês com mais fidelidade.
-// A ênfase dupla (identidade + integração) reduz os dois defeitos mais comuns:
-// rosto alterado e pessoa "recortada e colada" sobre o fundo.
-function buildPrompt(scenarioPrompt, variantIndex) {
+// kind 'scene': pessoa fotorrealista transportada para novo cenário (identidade + integração).
+// kind 'style': re-renderiza a foto em outro estilo artístico, traduzindo cada traço
+// de identidade para o estilo — estilizado, mas inconfundivelmente a mesma pessoa.
+function buildPrompt(scenario, variantIndex) {
+  if (scenario.kind === 'style') {
+    return [
+      'Restyle this photo into a different artistic style.',
+      IDENTITY_BLOCK,
+      `STYLE: ${scenario.prompt}`,
+      'Translate every identity feature listed above faithfully into the target style:',
+      'stylized rendering, but the character must clearly read as the same person from the reference photo.',
+      'Keep the pose, expression and framing close to the reference photo.',
+      OUTPUT_BLOCK,
+    ].join(' ');
+  }
   return [
     'Edit this photo: take the person from the reference image and place them into a completely new scene.',
-    "IDENTITY (most important): keep the person's face exactly as in the reference —",
-    'identical facial features, face shape, skin tone, hairstyle and natural expression.',
-    'Do not beautify, slim, age or alter the person in any way.',
-    `NEW SCENE: the person is ${scenarioPrompt}.`,
+    IDENTITY_BLOCK,
+    `NEW SCENE: the person is ${scenario.prompt}.`,
     VARIANT_HINTS[variantIndex % VARIANT_HINTS.length],
     'INTEGRATION: the result must look like one single real photograph, never a collage or cut-out.',
     "Re-light the person to match the scene's light direction, color temperature and intensity;",
     'add realistic contact shadows and subtle reflected light on skin and clothes;',
     'match perspective, lens characteristics, film grain and white balance between subject and background;',
     'blend hair and body edges naturally into the environment.',
-    'Change the original clothing and background as needed so everything belongs to the new scene.',
-    'OUTPUT: exactly one photorealistic, high-resolution image in PORTRAIT orientation with a 3:4 aspect ratio (vertical).',
-    'No text, watermark, borders or split frames.',
+    'Change the original clothing and background as needed so everything belongs to the new scene,',
+    'but keep the face untouched and photorealistic.',
+    OUTPUT_BLOCK,
   ].join(' ');
 }
 
-export async function generateImage({apiKey, model, photoDataUrl, scenarioPrompt, variantIndex}) {
+export async function generateImage({apiKey, model, photoDataUrl, scenario, variantIndex}) {
   const res = await fetch(OPENROUTER_URL, {
     method: 'POST',
     headers: {
@@ -43,7 +70,7 @@ export async function generateImage({apiKey, model, photoDataUrl, scenarioPrompt
         {
           role: 'user',
           content: [
-            {type: 'text', text: buildPrompt(scenarioPrompt, variantIndex)},
+            {type: 'text', text: buildPrompt(scenario, variantIndex)},
             {type: 'image_url', image_url: {url: photoDataUrl}},
           ],
         },
