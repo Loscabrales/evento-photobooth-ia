@@ -93,6 +93,44 @@ video,
   padding-bottom: max(var(--spacing-8), env(safe-area-inset-bottom));
 }
 
+/* ---------- Tipografia responsiva (mobile-first, escala com a tela) ---------- */
+/* Títulos sobre mídia: sempre legíveis do celular ao telão */
+.pb-title {
+  font-size: clamp(1.75rem, 4vw + 1rem, 2.75rem);
+  line-height: 1.15;
+}
+
+/* Dica de toque: ícone grande + frase confortável de ler à distância */
+.pb-tap-icon {
+  font-size: clamp(3rem, 10vw + 1rem, 5rem);
+  line-height: 1;
+}
+
+.pb-hint-text {
+  font-size: clamp(1.25rem, 2.5vw + 0.75rem, 1.75rem);
+}
+
+/* Número da contagem: domina a tela em qualquer tamanho */
+.pb-count-num {
+  font-size: clamp(6rem, 25vw, 12rem);
+  line-height: 1;
+}
+
+/* Ícone dos cards de estilo */
+.pb-scenario-icon {
+  font-size: clamp(2rem, 5vw + 0.75rem, 2.75rem);
+  line-height: 1.1;
+}
+
+/* Alvos de toque confortáveis (mín. ~44px, padrão de acessibilidade):
+   em qualquer tela touch e também em telas pequenas (tablets híbridos) */
+@media (pointer: coarse), (max-width: 900px) {
+  .pb-app button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}
+
 /* Dica "Toque na tela": pulso contínuo e sutil */
 .pb-tap-hint {
   animation: pb-pulse 2.2s ease-in-out infinite;

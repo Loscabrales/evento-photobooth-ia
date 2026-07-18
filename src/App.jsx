@@ -311,16 +311,21 @@ export default function App() {
             >
               {countdown !== null ? (
                 <VStack key={countdown} className="pb-countdown" hAlign="center">
-                  <Heading level={2} type="display-1" justify="center">
+                  <Heading className="pb-count-num" level={2} justify="center">
                     {countdown === 0 ? '📸' : countdown}
                   </Heading>
                 </VStack>
               ) : (
                 <VStack className="pb-tap-hint" gap={2} hAlign="center">
-                  <Heading level={2} type="display-2" justify="center" aria-hidden>
+                  <Heading className="pb-tap-icon" level={2} justify="center" aria-hidden>
                     👆
                   </Heading>
-                  <Text type="large" weight="semibold" justify="center" textWrap="balance">
+                  <Text
+                    className="pb-hint-text"
+                    weight="semibold"
+                    justify="center"
+                    textWrap="balance"
+                  >
                     Toque na tela para tirar seu retrato
                   </Text>
                 </VStack>
@@ -347,7 +352,7 @@ export default function App() {
               paddingInline={6}
               paddingBlock={8}
             >
-              <Heading level={1} justify="center">
+              <Heading className="pb-title" level={1} justify="center">
                 Gostou da foto?
               </Heading>
               <HStack gap={3} wrap="wrap" hAlign="center">
@@ -380,21 +385,26 @@ export default function App() {
               gap={5}
               paddingInline={5}
             >
-              <Heading level={1} justify="center">
+              <Heading className="pb-title" level={1} justify="center">
                 Escolha o estilo da sua foto
               </Heading>
               <HStack gap={3} wrap="wrap" hAlign="center" maxWidth={760}>
                 {SCENARIOS.map((s) => (
                   <SelectableCard
                     key={s.id}
-                    label={s.name}
+                    label={`${s.icon} ${s.name}`}
                     isSelected={scenarioId === s.id}
                     onChange={() => setScenarioId(s.id)}
                     width="min(200px, 42vw)"
                   >
-                    <Text type="large" justify="center">
-                      {s.name}
-                    </Text>
+                    <VStack gap={1} hAlign="center" paddingBlock={1}>
+                      <Text className="pb-scenario-icon" justify="center" aria-hidden>
+                        {s.icon}
+                      </Text>
+                      <Text weight="semibold" justify="center">
+                        {s.name}
+                      </Text>
+                    </VStack>
                   </SelectableCard>
                 ))}
               </HStack>
@@ -456,7 +466,7 @@ export default function App() {
                   paddingInline={6}
                   paddingBlock={8}
                 >
-                  <Heading level={1} justify="center">
+                  <Heading className="pb-title" level={1} justify="center">
                     Ficou incrível! 🎉
                   </Heading>
                   {emailReady ? (
@@ -487,7 +497,7 @@ export default function App() {
                 gap={4}
                 paddingInline={6}
               >
-                <Heading level={2} justify="center">
+                <Heading className="pb-title" level={2} justify="center">
                   Insira seu e-mail
                 </Heading>
                 <VStack className="pb-email-form" gap={3} width="100%" maxWidth={480}>

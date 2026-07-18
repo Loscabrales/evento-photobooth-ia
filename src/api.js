@@ -2,23 +2,29 @@ const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const EMAILJS_URL = 'https://api.emailjs.com/api/v1.0/email/send-form';
 
 const VARIANT_HINTS = [
-  'Framing: medium shot from the waist up, subject looking straight at the camera with a natural smile.',
-  'Framing: wider full-body shot, spontaneous and fun pose that belongs to the scene.',
-  'Framing: cinematic close-up with shallow depth of field and dramatic but flattering light.',
+  'Framing: medium shot from the waist up, everyone looking straight at the camera with natural smiles.',
+  'Framing: wider full-body shot, spontaneous and fun poses that belong to the scene.',
+  'Framing: cinematic close-up with shallow depth of field and dramatic but flattering light, keeping everyone in frame.',
 ];
 
 // Base de TUDO: consistência máxima com a imagem do usuário. Este bloco abre
 // todos os prompts (cenário e estilo) e enumera traço a traço o que não pode
 // mudar — repetição e especificidade são o que os modelos de imagem respeitam.
+// Cobre fotos com UMA ou VÁRIAS pessoas: todas entram no resultado, cada uma
+// com a própria identidade, sem misturar traços entre elas.
 const IDENTITY_BLOCK = [
-  'TOP PRIORITY — IDENTITY CONSISTENCY: the person in the result MUST be unmistakably',
-  'the same person as in the reference photo. Treat the reference photo as the single',
-  "source of truth for the person's appearance. Preserve exactly: face shape and",
-  'proportions; eyes (shape, color, spacing); eyebrows; nose; mouth, smile and teeth;',
-  'skin tone; hairstyle, hair color and hairline; facial hair; glasses and accessories;',
-  'visible marks such as freckles, moles or scars; apparent age; gender expression; and',
-  'body type. Never beautify, slim, rejuvenate, change ethnicity or swap identity.',
-  'Someone who knows this person must recognize them instantly.',
+  'TOP PRIORITY — IDENTITY CONSISTENCY: EVERY person visible in the reference photo MUST',
+  'appear in the result, and each one MUST be unmistakably the same person as in the reference.',
+  'Count the people first: the result must contain exactly the same number of people —',
+  'no one added, removed, duplicated or merged. If there are two or more people, keep their',
+  'positions relative to each other and NEVER mix or swap features between them.',
+  "Treat the reference photo as the single source of truth for each person's appearance.",
+  'For EACH person, preserve exactly: face shape and proportions; eyes (shape, color, spacing);',
+  'eyebrows; nose; mouth, smile and teeth; skin tone; hairstyle, hair color and hairline;',
+  'facial hair; glasses and accessories; visible marks such as freckles, moles or scars;',
+  'apparent age; gender expression; and body type. Never beautify, slim, rejuvenate,',
+  'change ethnicity or swap identity. Someone who knows these people must recognize',
+  'each of them instantly.',
 ].join(' ');
 
 const OUTPUT_BLOCK =
@@ -34,24 +40,27 @@ function buildPrompt(scenario, variantIndex) {
       'Restyle this photo into a different artistic style.',
       IDENTITY_BLOCK,
       `STYLE: ${scenario.prompt}`,
-      'Translate every identity feature listed above faithfully into the target style:',
-      'stylized rendering, but the character must clearly read as the same person from the reference photo.',
-      'Keep the pose, expression and framing close to the reference photo.',
+      'Translate every identity feature listed above faithfully into the target style, for every person',
+      'in the photo: stylized rendering, but each character must clearly read as the corresponding',
+      'person from the reference photo.',
+      'Keep the poses, expressions and framing close to the reference photo.',
       OUTPUT_BLOCK,
     ].join(' ');
   }
   return [
-    'Edit this photo: take the person from the reference image and place them into a completely new scene.',
+    'Edit this photo: take the person (or people) from the reference image and place them into a completely new scene.',
     IDENTITY_BLOCK,
-    `NEW SCENE: the person is ${scenario.prompt}.`,
+    `NEW SCENE: place them ${scenario.prompt}.`,
+    'If there are multiple people, they all share the same scene together, each with their own',
+    'version of the outfit or costume the scene calls for.',
     VARIANT_HINTS[variantIndex % VARIANT_HINTS.length],
     'INTEGRATION: the result must look like one single real photograph, never a collage or cut-out.',
-    "Re-light the person to match the scene's light direction, color temperature and intensity;",
+    "Re-light every person to match the scene's light direction, color temperature and intensity;",
     'add realistic contact shadows and subtle reflected light on skin and clothes;',
-    'match perspective, lens characteristics, film grain and white balance between subject and background;',
+    'match perspective, lens characteristics, film grain and white balance between subjects and background;',
     'blend hair and body edges naturally into the environment.',
     'Change the original clothing and background as needed so everything belongs to the new scene,',
-    'but keep the face untouched and photorealistic.',
+    'but keep every face untouched and photorealistic.',
     OUTPUT_BLOCK,
   ].join(' ');
 }
